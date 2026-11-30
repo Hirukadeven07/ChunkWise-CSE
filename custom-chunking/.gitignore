@@ -1,0 +1,15 @@
+# Report data, extracted JSON and chunks stay out of git
+data/
+outputs/
+*.pdf
+*.jsonl
+
+# Python
+__pycache__/
+*.pyc
+*.egg-info/
+build/
+.pytest_cache/
+
+# Notebooks
+.ipynb_checkpoints/
