@@ -4,31 +4,54 @@ Splits the JSON that Data Extraction produces for each CSE annual report into ch
 
 Work happens on feature branches named `custom-chunking/feature/...`, merged into `custom-chunking/dev` by pull request. Stable releases go to `custom-chunking/production`.
 
-**Status:** the config and the loader are in place; the chunking strategies, the output files and MongoDB storage are added in the next pull requests.
+**Status:** loading, the three chunking strategies and the output files are in place; MongoDB storage is added in the next pull request.
 
 ## Data flow
 
 1. **Input from Data Extraction** (`data-extraction/`): for each report, `<report>.json` (the Docling document) and `<report>.sections.json` (where the key sections start and end, and the section of every block).
 2. **Load** (`load.py`): the Docling JSON becomes a list of blocks in reading order (heading, paragraph, list item, table, picture text), each with its page and its section from `<report>.sections.json`. Only blocks in the chosen key sections are kept; the cover, board profiles and anything else outside them are left out. Page headers and footers, the table of contents and running titles repeated on many pages are skipped. Tables become rows of cells (`Revenue | 1,234,567 | 1,100,000`), with a cell spanning several columns written once.
-3. **Chunk:** blocks are packed into chunks of about `target_tokens`, within one section. A chunk is closed at a heading when it is already big enough, so chunks start where the report's topics start. A table that fits stays whole; a larger one is split by rows, with its header repeated in each part. Chunks smaller than `min_tokens` are joined to their neighbour in the same section.
-4. **Output:** `<report>.chunks.jsonl`, one chunk per line, in the same sub-folders as the input, plus `chunks_summary.csv` with the number and size of the chunks of each report.
+3. **Chunk** with the strategy set in the config (below).
+4. **Filter:** chunks under 15 tokens with no figures in them (a lone heading, "Continued") are dropped.
+5. **Output:** `<report>.<strategy>.chunks.jsonl`, one chunk per line, in the same sub-folders as the input, plus `chunks_summary.csv` with one row per report and strategy: status, number of chunks, mean and largest size, and how many of the chosen sections have chunks.
 
-Each chunk will look like this:
+## Strategies
+
+| `strategy` | What it does |
+|---|---|
+| `structure_aware` | The custom method. Chunks one key section at a time, so a chunk never mixes two sections. Blocks are packed up to about `target_tokens`; a chunk is closed at a heading once it has `min_tokens`, so chunks start where the report's topics start, and a heading is never left at the end of a chunk without its text. A long paragraph is split between sentences; a table that fits stays whole, and a longer one is split between rows with its header rows repeated in each part. Chunks under `min_tokens` are joined to a neighbour in the same section, and a chunk that continues the one before it starts with up to `overlap_tokens` of its last sentences (tables are never repeated). |
+| `fixed_size` | Baseline. The text is read as one stream of words and cut every `target_tokens`, with `overlap_tokens` repeated, wherever the cut falls, even mid-sentence, mid-table or across sections. |
+| `whole_document` | Baseline. All the text of the chosen sections as one chunk, far longer than a small model's context window. |
+
+All three read the same blocks and write the same chunk record, so the summariser and benchmarking can swap one for another.
+
+## Chunk record
+
+One line of the JSONL file (and, later, one MongoDB document):
 
 ```json
 {
-  "chunk_id": "N/NATIONS TRUST BANK PLC/nationstrustbankplc_2024#0012",
+  "_id": "N/NATIONS TRUST BANK PLC/nationstrustbankplc_2024#structure_aware#0012",
   "report_id": "N/NATIONS TRUST BANK PLC/nationstrustbankplc_2024",
+  "company": "NATIONS TRUST BANK PLC",
+  "year": 2024,
+  "strategy": "structure_aware",
+  "index": 12,
   "section": "chairman_message",
+  "section_name": "Chairman's message",
   "heading": "Message from the Chairman",
+  "type": "narrative",
   "pages": [8, 9],
   "tokens": 684,
+  "has_numbers": true,
   "refs": ["#/texts/57", "#/texts/58", "#/texts/59"],
   "text": "..."
 }
 ```
 
-`refs` are the places of the chunk's blocks in the Docling JSON, as in `<report>.sections.json`.
+- `type` is `narrative` (no tables), `table` (only tables) or `mixed`.
+- `refs` are the places of the chunk's blocks in the Docling JSON, as in `<report>.sections.json`, so any chunk can be traced back to the exact text and page it came from.
+- `heading` is the nearest heading above the chunk's text; `section` is `null` for `whole_document`.
+- Tokens are estimated from words (about 1.3 tokens per word), the same way for every strategy.
 
 ## Setup
 
@@ -37,6 +60,17 @@ cd custom-chunking
 pip install -e ".[dev]"
 cse-chunk config --config configs/default.yaml   # check the config and print the settings
 ```
+
+## Running it
+
+Point `input_dir` at Data Extraction's output folder (after its `run` and `sections` commands), then:
+
+```bash
+cse-chunk run --config configs/default.yaml                    # the strategy in the config
+cse-chunk run --config configs/default.yaml --strategy all     # all three, for comparison
+```
+
+`--only NATIONS SAMPATH` limits a run to reports whose path contains any of the given words, `--limit 5` stops after five reports, and `--force` redoes reports that are already chunked. A report that cannot be read is recorded as `error` in `chunks_summary.csv` without stopping the run, and the run then exits with code 1.
 
 ## Settings
 
