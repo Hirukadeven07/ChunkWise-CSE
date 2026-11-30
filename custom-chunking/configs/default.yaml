@@ -4,12 +4,25 @@
 # in company sub-folders such as N/NATIONS TRUST BANK PLC/.
 input_dir: ../data/extracted
 
-# Where <report>.chunks.jsonl and chunks_summary.csv are written, in the same sub-folders.
+# Where <report>.<strategy>.chunks.jsonl and chunks_summary.csv are written, in the same sub-folders.
 output_dir: ../outputs
 
-# Section keys from <report>.sections.json to chunk; empty means the whole report.
-# For example: [chairman_message, ceo_review, management_discussion]
-sections: []
+# structure_aware (the custom method), or a baseline: fixed_size or whole_document.
+strategy: structure_aware
+
+# Section keys from <report>.sections.json to chunk. Text outside these sections is left out.
+sections:
+  - chairman_message
+  - ceo_review
+  - management_discussion
+  - risk_management
+  - corporate_governance
+  - auditor_report
+  - profit_or_loss
+  - financial_position
+  - cash_flows
+  - changes_in_equity
+  - notes
 
 chunking:
   target_tokens: 700   # a chunk is filled up to about this size
@@ -21,3 +34,11 @@ content:
   include_tables: true          # tables become readable rows, split by row if too long
   include_picture_text: true    # text Docling found inside charts and infographics
   skip_page_furniture: true     # page headers and footers carry no content
+  drop_boilerplate: true        # running titles repeated on many pages, and tiny chunks with no figures
+
+# Used by `cse-chunk store`. Set the connection string in the environment variable below
+# (for example MONGODB_URI=mongodb://localhost:27017); it is never written into this file.
+mongodb:
+  uri_env: MONGODB_URI
+  database: chunkwise_cse
+  collection: chunks

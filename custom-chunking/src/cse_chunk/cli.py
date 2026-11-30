@@ -10,6 +10,7 @@ import argparse
 import sys
 
 from cse_chunk.config import ConfigError, load_config
+from cse_chunk.sections import SECTION_KEYS
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -30,10 +31,14 @@ def main(argv: list[str] | None = None) -> int:
     kept = [name for name, on in (("tables", content.include_tables), ("picture text", content.include_picture_text)) if on]
     print(f"input_dir:  {config.input_dir}")
     print(f"output_dir: {config.output_dir}")
-    print(f"sections:   {', '.join(config.sections) or 'whole report'}")
+    print(f"strategy:   {config.strategy}")
+    all_sections = len(config.sections) == len(SECTION_KEYS)
+    print(f"sections:   {'all 11' if all_sections else ', '.join(config.sections)}")
     print(f"chunks:     ~{c.target_tokens} tokens ({c.min_tokens}-{c.max_tokens}), {c.overlap_tokens} overlap")
     print(f"content:    text{''.join(', ' + name for name in kept)}"
-          f"{', without page headers and footers' if content.skip_page_furniture else ''}")
+          f"{', without page headers and footers' if content.skip_page_furniture else ''}"
+          f"{', boilerplate dropped' if content.drop_boilerplate else ''}")
+    print(f"mongodb:    {config.mongodb.database}.{config.mongodb.collection}, URI from ${config.mongodb.uri_env}")
     return 0
 
 
