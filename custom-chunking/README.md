@@ -4,7 +4,7 @@ Splits the JSON that Data Extraction produces for each CSE annual report into ch
 
 Work happens on feature branches named `custom-chunking/feature/...`, merged into `custom-chunking/dev` by pull request. Stable releases go to `custom-chunking/production`.
 
-**Status:** loading, the three chunking strategies and the output files are in place; MongoDB storage is added in the next pull request.
+**Status:** loading, the three chunking strategies, the output files and MongoDB storage are in place.
 
 ## Data flow
 
@@ -13,6 +13,7 @@ Work happens on feature branches named `custom-chunking/feature/...`, merged int
 3. **Chunk** with the strategy set in the config (below).
 4. **Filter:** chunks under 15 tokens with no figures in them (a lone heading, "Continued") are dropped.
 5. **Output:** `<report>.<strategy>.chunks.jsonl`, one chunk per line, in the same sub-folders as the input, plus `chunks_summary.csv` with one row per report and strategy: status, number of chunks, mean and largest size, and how many of the chosen sections have chunks.
+6. **Store** (`cse-chunk store`): the chunk files are loaded into MongoDB, one document per chunk, for the summariser and the back-end to query by company, year and section.
 
 ## Strategies
 
@@ -26,7 +27,7 @@ All three read the same blocks and write the same chunk record, so the summarise
 
 ## Chunk record
 
-One line of the JSONL file (and, later, one MongoDB document):
+One line of the JSONL file, and one MongoDB document:
 
 ```json
 {
@@ -57,7 +58,7 @@ One line of the JSONL file (and, later, one MongoDB document):
 
 ```bash
 cd custom-chunking
-pip install -e ".[dev]"
+pip install -e ".[dev,mongo]"
 cse-chunk config --config configs/default.yaml   # check the config and print the settings
 ```
 
@@ -71,6 +72,53 @@ cse-chunk run --config configs/default.yaml --strategy all     # all three, for 
 ```
 
 `--only NATIONS SAMPATH` limits a run to reports whose path contains any of the given words, `--limit 5` stops after five reports, and `--force` redoes reports that are already chunked. A report that cannot be read is recorded as `error` in `chunks_summary.csv` without stopping the run, and the run then exits with code 1.
+
+## Storing the chunks in MongoDB
+
+The JSONL files are the record of each run (easy to inspect, copy and rerun from); MongoDB is where the other components read the chunks from.
+
+1. **Get a MongoDB server.** Either install MongoDB Community Server locally, run it in Docker (`docker run -d -p 27017:27017 --name chunkwise-mongo mongo:8`), or create a free MongoDB Atlas cluster so the whole team (and Colab) can share one database.
+2. **Set the connection string** in the `MONGODB_URI` environment variable. It is read from the environment and never written into the config or the repository.
+
+   ```bash
+   export MONGODB_URI="mongodb://localhost:27017"                 # bash / Colab: os.environ["MONGODB_URI"] = "..."
+   $env:MONGODB_URI = "mongodb://localhost:27017"                 # PowerShell
+   export MONGODB_URI="mongodb+srv://<user>:<password>@<cluster>/" # Atlas
+   ```
+
+3. **Store:**
+
+   ```bash
+   cse-chunk store --config configs/default.yaml                  # the strategy in the config
+   cse-chunk store --config configs/default.yaml --strategy all   # every strategy that has chunk files
+   ```
+
+   `--only` works as for `run`. Chunks go to the `chunkwise_cse` database, `chunks` collection (`mongodb.database` and `mongodb.collection` in the config), and each document's `_id` is its chunk id. Storing a report again replaces its chunks for that strategy, so rerunning never leaves duplicates or stale chunks.
+
+Indexes are created on `(report_id, strategy, index)` (unique) and `(company, year, strategy, section)`. Example queries, in `mongosh`:
+
+```js
+use chunkwise_cse
+// The chairman's message of one report, in order
+db.chunks.find({company: "NATIONS TRUST BANK PLC", year: 2024, strategy: "structure_aware",
+                section: "chairman_message"}).sort({index: 1})
+// Every table chunk of the financial statements for 2024
+db.chunks.find({year: 2024, strategy: "structure_aware", type: "table",
+                section: {$in: ["profit_or_loss", "financial_position", "cash_flows", "changes_in_equity"]}})
+// Chunks per strategy for one report
+db.chunks.aggregate([{$match: {report_id: /nationstrustbankplc_2024/}}, {$group: {_id: "$strategy", n: {$sum: 1}}}])
+```
+
+and from Python:
+
+```python
+import os
+from pymongo import MongoClient
+chunks = MongoClient(os.environ["MONGODB_URI"])["chunkwise_cse"]["chunks"]
+for chunk in chunks.find({"company": "NATIONS TRUST BANK PLC", "year": 2024,
+                          "strategy": "structure_aware", "section": "risk_management"}).sort("index"):
+    print(chunk["pages"], chunk["heading"], chunk["tokens"])
+```
 
 ## Settings
 
@@ -100,5 +148,7 @@ The section keys are the ones Data Extraction uses: `chairman_message`, `ceo_rev
 ```bash
 pytest
 ```
+
+The tests build small reports in Data Extraction's format (`tests/docs.py`) and use an in-memory stand-in for MongoDB (mongomock), so they need no real report and no database server.
 
 Report PDFs, extracted data and chunks are never committed (see `.gitignore`); keep local copies in `data/` and `outputs/`.

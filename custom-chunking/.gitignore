@@ -4,6 +4,9 @@ outputs/
 *.pdf
 *.jsonl
 
+# Connection strings and other secrets
+.env
+
 # Python
 __pycache__/
 *.pyc
