@@ -3,7 +3,8 @@ from pathlib import Path
 import pytest
 
 from cse_chunk.cli import main
-from cse_chunk.config import SECTION_KEYS, ConfigError, load_config
+from cse_chunk.config import STRATEGIES, ConfigError, load_config
+from cse_chunk.sections import SECTION_KEYS
 
 DEFAULT = Path(__file__).resolve().parents[1] / "configs" / "default.yaml"
 PATHS = "input_dir: in\noutput_dir: out\n"
@@ -17,7 +18,9 @@ def write(tmp_path: Path, text: str) -> Path:
 
 def test_default_config_loads():
     config = load_config(DEFAULT)
-    assert config.sections == ()
+    assert config.sections == SECTION_KEYS
+    assert config.strategy == "structure_aware"
+    assert config.mongodb.uri_env == "MONGODB_URI"
     assert config.chunking.target_tokens == 700
     assert config.chunking.min_tokens <= config.chunking.target_tokens <= config.chunking.max_tokens
     assert config.content.skip_page_furniture is True
@@ -33,6 +36,12 @@ def test_missing_settings_use_the_defaults(tmp_path):
     config = load_config(write(tmp_path, PATHS))
     assert config.chunking.overlap_tokens == 80
     assert config.content.include_tables is True
+    assert config.sections == SECTION_KEYS  # no list means every key section
+
+
+@pytest.mark.parametrize("strategy", STRATEGIES)
+def test_each_strategy_can_be_chosen(tmp_path, strategy):
+    assert load_config(write(tmp_path, PATHS + f"strategy: {strategy}\n")).strategy == strategy
 
 
 def test_sections_keep_the_report_order_without_repeats(tmp_path):
@@ -75,7 +84,7 @@ def test_missing_config_file_is_rejected(tmp_path):
 def test_cli_prints_the_settings(capsys):
     assert main(["config", "--config", str(DEFAULT)]) == 0
     out = capsys.readouterr().out
-    assert "whole report" in out and "~700 tokens" in out
+    assert "structure_aware" in out and "all 11" in out and "~700 tokens" in out
 
 
 def test_cli_reports_a_bad_config(tmp_path, capsys):

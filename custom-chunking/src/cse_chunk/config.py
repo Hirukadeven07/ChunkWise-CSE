@@ -7,20 +7,11 @@ from pathlib import Path
 
 import yaml
 
-# The section keys Data Extraction writes to <report>.sections.json, in its order.
-SECTION_KEYS = (
-    "chairman_message",
-    "ceo_review",
-    "management_discussion",
-    "risk_management",
-    "corporate_governance",
-    "auditor_report",
-    "profit_or_loss",
-    "financial_position",
-    "cash_flows",
-    "changes_in_equity",
-    "notes",
-)
+from cse_chunk.sections import SECTION_KEYS
+
+# The ways a report can be chunked. structure_aware is the custom method; the other two are
+# the baselines it is compared with.
+STRATEGIES = ("structure_aware", "fixed_size", "whole_document")
 
 
 class ConfigError(ValueError):
@@ -44,6 +35,17 @@ class ContentSettings:
     include_tables: bool = True
     include_picture_text: bool = True
     skip_page_furniture: bool = True
+    drop_boilerplate: bool = True
+
+
+@dataclass(frozen=True)
+class MongoSettings:
+    """Where `cse-chunk store` puts the chunks. The connection string itself is read from the
+    environment variable named in uri_env, so it is never written into the repository."""
+
+    uri_env: str = "MONGODB_URI"
+    database: str = "chunkwise_cse"
+    collection: str = "chunks"
 
 
 @dataclass(frozen=True)
@@ -52,9 +54,11 @@ class Config:
 
     input_dir: Path
     output_dir: Path
-    sections: tuple[str, ...] = ()
+    strategy: str = "structure_aware"
+    sections: tuple[str, ...] = SECTION_KEYS
     chunking: ChunkingSettings = field(default_factory=ChunkingSettings)
     content: ContentSettings = field(default_factory=ContentSettings)
+    mongodb: MongoSettings = field(default_factory=MongoSettings)
 
 
 def load_config(path: str | Path) -> Config:
@@ -79,9 +83,11 @@ def load_config(path: str | Path) -> Config:
     config = Config(
         input_dir=_path(raw, "input_dir", base),
         output_dir=_path(raw, "output_dir", base),
+        strategy=str(raw.get("strategy") or "structure_aware"),
         sections=_sections(raw),
         chunking=ChunkingSettings(**_section(raw, "chunking", ChunkingSettings)),
         content=ContentSettings(**_section(raw, "content", ContentSettings)),
+        mongodb=MongoSettings(**_section(raw, "mongodb", MongoSettings)),
     )
     _check(config)
     return config
@@ -96,8 +102,11 @@ def _path(raw: dict, key: str, base: Path) -> Path:
 
 
 def _sections(raw: dict) -> tuple[str, ...]:
-    """The section keys to chunk, checked against the keys Data Extraction writes."""
-    value = raw.get("sections") or []
+    """The section keys to chunk, checked against the keys Data Extraction writes.
+
+    Missing or empty means all of them. Text outside the key sections is never chunked.
+    """
+    value = raw.get("sections") or list(SECTION_KEYS)
     if not isinstance(value, list) or not all(isinstance(key, str) for key in value):
         raise ConfigError("'sections' must be a list of section keys")
     unknown = sorted(set(value) - set(SECTION_KEYS))
@@ -120,6 +129,8 @@ def _section(raw: dict, key: str, cls: type) -> dict:
 
 def _check(config: Config) -> None:
     """Catch values that would only fail later, half-way through a long run."""
+    if config.strategy not in STRATEGIES:
+        raise ConfigError(f"'strategy' must be one of: {', '.join(STRATEGIES)}")
     c = config.chunking
     for name in ("target_tokens", "min_tokens", "max_tokens", "overlap_tokens"):
         value = getattr(c, name)
@@ -136,3 +147,6 @@ def _check(config: Config) -> None:
     for name in ContentSettings.__dataclass_fields__:
         if not isinstance(getattr(config.content, name), bool):
             raise ConfigError(f"'content.{name}' must be true or false")
+    for name in MongoSettings.__dataclass_fields__:
+        if not str(getattr(config.mongodb, name)).strip():
+            raise ConfigError(f"'mongodb.{name}' must not be empty")
