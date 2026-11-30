@@ -1,0 +1,23 @@
+# Settings for one chunking run. Relative paths are resolved from this file's folder.
+
+# Data Extraction's output folder: <report>.json (Docling) and <report>.sections.json,
+# in company sub-folders such as N/NATIONS TRUST BANK PLC/.
+input_dir: ../data/extracted
+
+# Where <report>.chunks.jsonl and chunks_summary.csv are written, in the same sub-folders.
+output_dir: ../outputs
+
+# Section keys from <report>.sections.json to chunk; empty means the whole report.
+# For example: [chairman_message, ceo_review, management_discussion]
+sections: []
+
+chunking:
+  target_tokens: 700   # a chunk is filled up to about this size
+  min_tokens: 120      # smaller chunks are joined to their neighbour in the same section
+  max_tokens: 1000     # hard limit; a longer table or paragraph is split
+  overlap_tokens: 80   # a little repeated text so a point split across chunks is not lost
+
+content:
+  include_tables: true          # tables become readable rows, split by row if too long
+  include_picture_text: true    # text Docling found inside charts and infographics
+  skip_page_furniture: true     # page headers and footers carry no content
