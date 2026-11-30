@@ -1,0 +1,17 @@
+# Report data, extracted JSON and summaries stay out of git
+data/
+outputs/
+*.pdf
+
+# Python
+__pycache__/
+*.pyc
+*.egg-info/
+build/
+.pytest_cache/
+
+# Notebooks
+.ipynb_checkpoints/
+
+# Ollama model files, if pulled into this folder
+.ollama/

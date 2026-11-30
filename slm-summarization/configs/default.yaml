@@ -1,0 +1,22 @@
+# Settings for one summarisation run. Relative paths are resolved from this file's folder.
+
+# Data Extraction's output folder: <report>.json (Docling), <report>.sections.json and
+# key_figures.csv, in company sub-folders such as N/NATIONS TRUST BANK PLC/.
+input_dir: ../data/extracted
+
+# Where <report>.summary.json and <report>.summary.md are written.
+output_dir: ../outputs
+
+ollama:
+  host: http://127.0.0.1:11434
+  model: qwen3:4b-instruct  # chosen by SLM benchmarking; a setting so it is easy to change
+  timeout_s: 600            # a slow CPU can take minutes for one answer
+  num_ctx: 8192             # context window (tokens) for every call
+
+chunking:
+  target_tokens: 700        # small enough to leave room for the prompt and the answer
+  overlap_tokens: 80        # a little repeated text so a point split across chunks is not lost
+
+generation:
+  temperature: 0.1          # low, so summaries stick to the facts
+  max_retries: 2            # retries when the model returns broken JSON or an error
