@@ -20,3 +20,4 @@ chunking:
 generation:
   temperature: 0.1          # low, so summaries stick to the facts
   max_retries: 2            # retries when the model returns broken JSON or an error
+  max_answer_tokens: 400    # longest answer the model may write, so a reply cannot run on forever

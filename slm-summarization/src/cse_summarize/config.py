@@ -36,6 +36,7 @@ class GenerationSettings:
 
     temperature: float = 0.1
     max_retries: int = 2
+    max_answer_tokens: int = 400
 
 
 @dataclass(frozen=True)
@@ -112,3 +113,5 @@ def _check(config: Config) -> None:
         raise ConfigError("'generation.temperature' must be between 0 and 2")
     if config.generation.max_retries < 0:
         raise ConfigError("'generation.max_retries' must be 0 or more")
+    if not 0 < config.generation.max_answer_tokens < config.ollama.num_ctx:
+        raise ConfigError("'generation.max_answer_tokens' must be positive and smaller than 'ollama.num_ctx'")
