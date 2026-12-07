@@ -11,12 +11,12 @@ output_dir: ../outputs
 strategy: structure_aware
 
 # Section keys from <report>.sections.json to chunk. Text outside these sections is left out.
+# management_discussion and corporate_governance are left out by default; in large reports they
+# are most of the text (715 of John Keells 2026's 993 chunks). Add them here to chunk them.
 sections:
   - chairman_message
   - ceo_review
-  - management_discussion
   - risk_management
-  - corporate_governance
   - auditor_report
   - profit_or_loss
   - financial_position

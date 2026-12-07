@@ -141,7 +141,7 @@ for chunk in chunks.find({"company": "NATIONS TRUST BANK PLC", "year": 2024,
 | `mongodb.uri_env` | Name of the environment variable holding the MongoDB connection string |
 | `mongodb.database`, `mongodb.collection` | Where `cse-chunk store` puts the chunks |
 
-The section keys are the ones Data Extraction uses: `chairman_message`, `ceo_review`, `management_discussion`, `risk_management`, `corporate_governance`, `auditor_report`, `profit_or_loss`, `financial_position`, `cash_flows`, `changes_in_equity` and `notes`. Unknown settings and section keys are rejected, so a typo in the config is reported instead of ignored.
+The section keys are the ones Data Extraction uses: `chairman_message`, `ceo_review`, `management_discussion`, `risk_management`, `corporate_governance`, `auditor_report`, `profit_or_loss`, `financial_position`, `cash_flows`, `changes_in_equity` and `notes`. `configs/default.yaml` chunks nine of them and leaves out `management_discussion` and `corporate_governance`, which in large reports are most of the text; add them to `sections` to chunk them. Unknown settings and section keys are rejected, so a typo in the config is reported instead of ignored.
 
 ## Tests
 
