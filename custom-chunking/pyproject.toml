@@ -12,7 +12,8 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-dev = ["pytest"]
+mongo = ["pymongo>=4"]
+dev = ["pytest", "mongomock"]
 
 [project.scripts]
 cse-chunk = "cse_chunk.cli:main"
