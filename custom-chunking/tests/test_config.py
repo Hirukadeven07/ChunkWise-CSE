@@ -18,7 +18,9 @@ def write(tmp_path: Path, text: str) -> Path:
 
 def test_default_config_loads():
     config = load_config(DEFAULT)
-    assert config.sections == SECTION_KEYS
+    assert config.sections == tuple(
+        key for key in SECTION_KEYS if key not in ("management_discussion", "corporate_governance")
+    )
     assert config.strategy == "structure_aware"
     assert config.mongodb.uri_env == "MONGODB_URI"
     assert config.chunking.target_tokens == 700
@@ -84,7 +86,8 @@ def test_missing_config_file_is_rejected(tmp_path):
 def test_cli_prints_the_settings(capsys):
     assert main(["config", "--config", str(DEFAULT)]) == 0
     out = capsys.readouterr().out
-    assert "structure_aware" in out and "all 11" in out and "~700 tokens" in out
+    assert "structure_aware" in out and "risk_management" in out and "~700 tokens" in out
+    assert "corporate_governance" not in out and "management_discussion" not in out
 
 
 def test_cli_reports_a_bad_config(tmp_path, capsys):
